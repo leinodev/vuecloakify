@@ -1,6 +1,6 @@
 {
   "name": "@leinodev/vuecloakify",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "packageManager": "pnpm@10.8.0",
   "type": "module",
   "license": "MIT",
@@ -74,7 +74,7 @@
   "peerDependencies": {
     "@vitejs/plugin-vue": "^5.0.0 || ^6.0.0",
     "mjml": "^4.15.0",
-    "vite": "^5.0.0 || ^6.0.0 || ^7.0.0",
+    "vite": "^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0",
     "vue": "^3.5.0"
   },
   "peerDependenciesMeta": {

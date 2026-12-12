@@ -5,6 +5,7 @@ export const VUECLOAKIFY_BUILD_CONTEXT = Symbol.for("vuecloakify.build-context")
 export interface VuecloakifyBuildState {
   debug: boolean;
   environmentScripts: string[];
+  messageKeys?: Set<string>;
 }
 
 /** Browser-safe shape implemented by Node's AsyncLocalStorage in the builder. */
@@ -12,7 +13,7 @@ export interface VuecloakifyBuildContextChannel {
   getStore(): VuecloakifyBuildState | undefined;
 }
 
-function readBuildState(): VuecloakifyBuildState | undefined {
+export function readBuildState(): VuecloakifyBuildState | undefined {
   const value = (globalThis as typeof globalThis & Record<symbol, unknown>)[VUECLOAKIFY_BUILD_CONTEXT];
   if (typeof value !== "object" || value === null) return undefined;
 

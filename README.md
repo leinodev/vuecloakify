@@ -48,7 +48,7 @@ For each top-level `*.vue` file in the login source directory, the builder:
    `useEnvironment`;
 4. writes a matching `*.ftl` file and its assets.
 
-The rendered Vue body is intentionally discarded. Keycloak evaluates the
+By default the rendered Vue body is discarded. Keycloak evaluates the
 generated FreeMarker environment script first, then the browser mounts Vue into
 `#app`. Consequently, a generated login theme requires JavaScript.
 
@@ -64,7 +64,7 @@ generated FTL environment.
 
 - Node.js 20.19+ (20.x), or 22.12+
 - Vue 3.5 or later
-- Vite 5, 6, or 7
+- Vite 5, 6, 7, or 8
 - `@vitejs/plugin-vue` configured in the theme project's Vite config
 - TypeScript 5.0 or later when consuming the declarations; this repository is
   built and tested with TypeScript 6
@@ -504,7 +504,10 @@ CLI flags and unknown config keys are treated as errors.
 | `themeSource` | `src/theme` | Directory containing the login and email source directories. |
 | `loginDir` | `login` | Login source directory relative to `themeSource`; set to `null` to skip login pages. |
 | `emailDir` | `email` | Email source directory relative to `themeSource`; set to `null` to skip email templates. |
-| `publicDir` | `public` | Static directory copied into `outDir`; set to `null` to skip it. |
+| `publicDir` | `public` | Static directory or list of directories copied into `outDir` in order. Use `null` to skip copying. |
+| `messageKeys` | `[]` | Extra translation keys used only by client-side code. |
+| `prerenderHtml` | `false` | Write the initial Vue markup to the `appHtml` marker. |
+| `renderEmail` | strict MJML | Custom function receiving `{ file, template, compile }` for each message. |
 | `outDir` | `dist` | Generated Keycloak theme directory. It is deleted before every build. |
 | `tempDir` | `.vuecloakify` | Temporary entries and SSR bundles. It is recreated before a build and removed when the build finishes. |
 | `htmlTemplate` | built-in template | Path relative to `cwd`, or the template source itself. |
@@ -536,8 +539,7 @@ operations fail.
 
 Use `htmlTemplate` to control the outer document. A custom HTML template must
 retain the `headTags`, `cssLinks`, and `clientScriptPath` markers. The remaining
-markers are optional insertion points and are replaced with empty strings by
-the built-in renderer:
+markers are optional insertion points unless a feature requires them.
 
 ```html
 <!doctype html>
@@ -590,6 +592,46 @@ export { app };
 `useEnvironment` communicates with the builder directly; custom entries do not
 need a head-management plugin.
 
+### Translations and initial HTML
+
+Use `msg("doLogIn", "Sign in")` in Vue setup or a template. The renderer collects
+the keys used on that page. Keycloak resolves them for the current locale.
+In previews the optional second argument is used, falling back to the key.
+Declare additional keys for event handlers, hidden branches and lazy components
+in `messageKeys`. Use literal identifiers containing letters, digits, dots,
+underscores, hyphens or colons. Only use translated values as text.
+The JavaScript dictionary is written to `<!--messagesScript-->` if present or
+to `<!--headTags-->` otherwise.
+
+```ts
+import { ftlMessageItem, ftlStringArray, useEnvironment } from "@leinodev/vuecloakify";
+
+const env = useEnvironment({
+  actions: ftlStringArray({
+    field: "requiredActions",
+    formatItem: ftlMessageItem("requiredAction."),
+  }),
+});
+```
+
+An entry can export a synchronous or async `renderHead()` function. It runs after
+Vue setup and returns the optional strings `headTags`, `htmlAttrs`, `bodyAttrs`,
+`bodyTagsOpen` and `bodyTags`. For example, an entry with an installed Unhead
+v1 instance named `head` can export this function.
+
+```ts
+export async function renderHead() {
+  const { renderSSRHead } = await import("@unhead/ssr");
+  return renderSSRHead(head);
+}
+```
+
+Enable `prerenderHtml` for static content. Production markup uses schema defaults
+and expands collected translations in HTML. Session-specific fields such as
+form actions are available only after the browser loads the environment.
+`createApp` replaces this markup on mount. Keep the default for interactive
+forms unless the entry handles early input and submission.
+
 ## Email themes
 
 Email support is optional. Add top-level MJML files to `src/theme/email`:
@@ -617,6 +659,16 @@ theme metadata through `public/`. If no MJML files exist, or `emailDir` is
 `null`, this step is skipped. If MJML files exist but the optional `mjml` peer
 is not installed, the build fails with an actionable error rather than
 producing an incomplete email theme.
+
+For brand-specific variants, set `publicDir: ["public", "brand-assets"]` and
+provide a `renderEmail` function in the config. The supplied `compile` function
+uses the original MJML path and strict validation for each variant.
+
+```ts
+renderEmail({ template, compile }) {
+  return compile(template.replaceAll("{{BRAND}}", "Example University"));
+}
+```
 
 ## Page names
 

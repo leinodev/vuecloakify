@@ -13,6 +13,7 @@
  * ```
  */
 export { useEnvironment } from "./environment.js";
+export { msg, ftlMessageItem } from "./messages.js";
 export type { ResolvedEnvironment } from "./environment.js";
 export { buildDefaultEnvironment } from "./default-env.js";
 export {

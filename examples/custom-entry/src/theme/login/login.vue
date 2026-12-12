@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { kcLoginContext, useEnvironment } from "@leinodev/vuecloakify";
+import { kcLoginContext, msg, useEnvironment } from "@leinodev/vuecloakify";
 import { useAppearanceStore } from "../../stores/appearance";
 
 const env = useEnvironment(kcLoginContext);
@@ -12,7 +12,7 @@ const appearance = useAppearanceStore();
       <h1>{{ env.realm.displayName || "Welcome" }}</h1>
       <input name="username" autocomplete="username" placeholder="Username" />
       <input name="password" type="password" autocomplete="current-password" placeholder="Password" />
-      <button name="login" type="submit">Sign in</button>
+      <button name="login" type="submit">{{ msg("doLogIn", "Sign in") }}</button>
       <button type="button" @click="appearance.compact = !appearance.compact">
         Toggle spacing
       </button>

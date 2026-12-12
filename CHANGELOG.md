@@ -3,7 +3,16 @@
 All notable changes to this project will be documented in this file. The
 project follows [Semantic Versioning](https://semver.org/).
 
-## 0.1.0 - Unreleased
+## 0.2.0 - Unreleased
+
+- Resolve Keycloak messages during rendering and in the browser with `msg`,
+  `messageKeys` and `ftlMessageItem`.
+- Support initial HTML and optional head rendering from custom entries.
+- Keep preview-only values out of production prerenders.
+- Support layered brand assets and custom email rendering with strict MJML validation.
+- Accept Vite 8 as a peer dependency.
+
+## 0.1.0 - Initial source version
 
 ### Added
 
