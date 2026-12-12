@@ -11,3 +11,4 @@ if (typeof window !== "undefined") {
 }
 
 export { app };
+export const renderHead = () => ({ headTags: "<title>Sign in</title>" });

@@ -32,6 +32,8 @@ export interface PrerenderContext {
   htmlTemplate: string;
   entryTemplate: string;
   debug: boolean;
+  messageKeys?: readonly string[];
+  prerenderHtml?: boolean;
 }
 
 interface InternalContext extends PrerenderContext {
@@ -290,40 +292,67 @@ async function buildSSRBundle(files: string[], ctx: InternalContext): Promise<Ma
   for (const name of Object.keys(input)) {
     const outputFilePath = path.resolve(ctx.tempSsr, `${name}.js`);
     const moduleUrl = pathToFileURL(outputFilePath).href;
-    const { app } = (await import(moduleUrl)) as CompiledModule;
-    compiled.set(name, { app });
+    compiled.set(name, await import(moduleUrl) as CompiledModule);
   }
   return compiled;
 }
 
+interface HeadPayload {
+  headTags?: string;
+  htmlAttrs?: string;
+  bodyAttrs?: string;
+  bodyTagsOpen?: string;
+  bodyTags?: string;
+}
+
 interface CompiledModule {
   app: Parameters<typeof renderToString>[0];
+  renderHead?: () => HeadPayload | Promise<HeadPayload>;
+}
+
+function messageScript(keys: Set<string>): string {
+  if (!keys.size) return "";
+  const entries = Array.from(keys).sort().map((key) => {
+    const literal = JSON.stringify(key);
+    return `[${literal}]: "\${msg(${literal})?js_string}"`;
+  });
+  return `<script><#noautoesc>window.KC_MESSAGES = { ${entries.join(", ")} };</#noautoesc></script>`;
 }
 
 async function prerenderPage(mod: CompiledModule, routePath: string, ctx: InternalContext): Promise<void> {
-  const buildState: VuecloakifyBuildState = { debug: ctx.debug, environmentScripts: [] };
-  await runWithBuildContext(buildState, async () => {
-    await renderToString(mod.app);
+  const messageKeys = new Set(ctx.messageKeys);
+  const buildState: VuecloakifyBuildState = { debug: ctx.debug, environmentScripts: [], messageKeys };
+  const { body, head } = await runWithBuildContext(buildState, async () => {
+    const body = await renderToString(mod.app);
+    const head = await mod.renderHead?.() ?? {};
+    return { body, head };
   });
 
+  const messages = ctx.debug ? "" : messageScript(messageKeys);
+  const hasMessageSlot = ctx.htmlTemplate.includes("<!--messagesScript-->");
+  const expand = (html = "") => ctx.debug ? html : html.replace(/@@([\w.:-]+)@@/g, (token, key: string) =>
+    messageKeys.has(key) ? `\${msg(${JSON.stringify(key)})}` : token,
+  );
+  const attrs = (value?: string) => value?.trim() ? " " + expand(value.trim()) : "";
   const payload: Record<string, string> = {
-    htmlAttrs: "",
-    headTags: buildState.environmentScripts
-      .map((script) => `<script type="text/javascript">${script}</script>`)
-      .join("\n"),
-    bodyAttrs: "",
-    bodyTagsOpen: "",
-    bodyTags: "",
-    // The theme renders on the client with createApp and no hydration.
-    appHtml: "",
+    htmlAttrs: attrs(head.htmlAttrs),
+    headTags: [
+      expand(head.headTags),
+      ...buildState.environmentScripts.map((script) => `<script type="text/javascript">${script}</script>`),
+      hasMessageSlot ? "" : messages,
+    ].filter(Boolean).join("\n"),
+    messagesScript: messages,
+    bodyAttrs: attrs(head.bodyAttrs),
+    bodyTagsOpen: expand(head.bodyTagsOpen),
+    bodyTags: expand(head.bodyTags),
+    appHtml: ctx.prerenderHtml ? expand(body) : "",
     clientScriptPath: findClientScript(routePath, ctx) ?? "",
     cssLinks: findCSSAssets(routePath, ctx),
   };
 
-  let html = ctx.htmlTemplate;
-  for (const [key, value] of Object.entries(payload)) {
-    html = html.replaceAll(`<!--${key}-->`, () => value);
-  }
+  const html = ctx.htmlTemplate.replace(/<!--(\w+)-->/g, (marker, key: string) =>
+    Object.hasOwn(payload, key) ? payload[key] : marker,
+  );
 
   const ext = ctx.debug ? "html" : "ftl";
   fs.writeFileSync(path.resolve(ctx.dist, `${routePath}.${ext}`), html);

@@ -17,8 +17,7 @@ export type ResolvedEnvironment<T extends EnvironmentSchema> = EnvironmentType<T
  * - In development, or when `window.ENVIRONMENT` is absent, returns an object
  *   built from the schema's `debug` and `default` values.
  *
- * Always returns a defined object. The SSR output is discarded because the
- * theme renders on the client, so templates do not need optional chaining.
+ * Production prerendering uses only schema defaults to keep preview data out of HTML.
  * `resourcesPath` (`url.resourcesPath`) is added automatically for asset URLs.
  */
 export function useEnvironment<T extends EnvironmentSchema>(schema: T): ResolvedEnvironment<T> {
@@ -43,8 +42,7 @@ export function useEnvironment<T extends EnvironmentSchema>(schema: T): Resolved
     if (!isDev) {
       registerEnvironmentScript(generateFtlWithEnvironment(config));
     }
-    // SSR output is discarded; return defaults so the result is never undefined.
-    return buildDefaultEnvironment(config) as ResolvedEnvironment<T>;
+    return buildDefaultEnvironment(config, isDev) as ResolvedEnvironment<T>;
   }
 
   const env = (globalThis as { ENVIRONMENT?: ResolvedEnvironment<T> }).ENVIRONMENT;

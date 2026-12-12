@@ -38,3 +38,18 @@ test("rejects invalid MJML instead of emitting an incomplete email theme", async
 
   await assert.rejects(buildEmail(source, dist), /ValidationError|unknown/i);
 });
+
+test("allows a theme to render branded variants with strict MJML validation", async (context) => {
+  const { source, dist } = emailFixture(context);
+  fs.writeFileSync(path.resolve(source, "email-test.mjml"),
+    "<mjml><mj-body><mj-section><mj-column><mj-text>BRAND</mj-text></mj-column></mj-section></mj-body></mjml>");
+  await buildEmail(source, dist, ({ compile, file, template }) => {
+    assert.equal(file, "email-test.mjml");
+    const branded = compile(template.replace("BRAND", "${properties.brand}"));
+    return "<#if properties.brand?has_content>" + branded + "<#else>" + compile(template) + "</#if>";
+  });
+  const html = fs.readFileSync(path.resolve(dist, "email-test.ftl"), "utf8");
+  assert.match(html, /<#if properties.brand\?has_content>.*\$\{properties.brand\}.*<#else>.*BRAND.*<\/#if>/s);
+  await assert.rejects(buildEmail(source, dist, ({ compile }) =>
+    compile("<mjml><mj-body><unknown /></mj-body></mjml>")), /ValidationError|unknown/i);
+});

@@ -3,7 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanDirectory, copyDir } from "./fs.js";
 import { prerender } from "./prerender.js";
-import { buildEmail } from "./email.js";
+import { buildEmail, type RenderEmail } from "./email.js";
+import { validateMessageKey } from "../runtime/messages.js";
 import { warnUnknownTemplates } from "./validate.js";
 
 export interface BuildKeycloakThemeOptions {
@@ -16,7 +17,13 @@ export interface BuildKeycloakThemeOptions {
   /** Email-template directory (`*.mjml`) relative to `themeSource`. Use `null` to skip it. Defaults to `email`. */
   emailDir?: string | null;
   /** Static files such as `theme.properties`, messages, and images. Copied into `outDir`. Defaults to `public`; use `null` to skip. */
-  publicDir?: string | null;
+  publicDir?: string | readonly string[] | null;
+  /** Additional message keys for client-only branches, beyond those observed by msg() during setup. */
+  messageKeys?: readonly string[];
+  /** Include the initial Vue HTML in <!--appHtml-->. Defaults to false. */
+  prerenderHtml?: boolean;
+  /** Optional per-template renderer for customized email branding. */
+  renderEmail?: RenderEmail;
   /** Theme output directory. Defaults to `dist`. */
   outDir?: string;
   /** Temporary build directory. Defaults to `.vuecloakify`. */
@@ -126,7 +133,10 @@ export async function buildKeycloakTheme(options: BuildKeycloakThemeOptions = {}
   const debug = options.debug ?? false;
 
   const publicDir = options.publicDir === null ? null : options.publicDir ?? "public";
-  const publicSource = publicDir ? path.resolve(cwd, publicDir) : null;
+  const publicSources = (typeof publicDir === "string" ? [publicDir] : publicDir ?? [])
+    .filter(Boolean).map((directory) => path.resolve(cwd, directory));
+  const messageKeys = options.messageKeys ?? [];
+  for (const key of messageKeys) validateMessageKey(key);
 
   const loginDir = options.loginDir === null ? null : options.loginDir ?? "login";
   const loginSource = loginDir ? path.resolve(themeSource, loginDir) : null;
@@ -137,13 +147,16 @@ export async function buildKeycloakTheme(options: BuildKeycloakThemeOptions = {}
     { label: "themeSource", directory: themeSource },
     ...(loginSource ? [{ label: "loginDir", directory: loginSource }] : []),
     ...(emailSource ? [{ label: "emailDir", directory: emailSource }] : []),
-    ...(publicSource ? [{ label: "publicDir", directory: publicSource }] : []),
+    ...publicSources.map((directory) => ({ label: "publicDir", directory })),
   ];
   assertSafeBuildDirectories({ cwd, sources, outDir, tempDir });
 
   const htmlTemplate = resolveTemplate(options.htmlTemplate, cwd, "template.html");
   const entryTemplate = resolveTemplate(options.entryTemplate, cwd, "entry.ts");
   validateTemplateContracts(htmlTemplate, entryTemplate);
+  if (options.prerenderHtml && !htmlTemplate.includes("<!--appHtml-->")) {
+    throw new Error("[vuecloakify] prerenderHtml requires the <!--appHtml--> marker.");
+  }
 
   cleanDirectory(tempDir, true);
   try {
@@ -167,7 +180,7 @@ export async function buildKeycloakTheme(options: BuildKeycloakThemeOptions = {}
             dist: path.resolve(outDir, "login"),
             temp: fs.mkdtempSync(path.resolve(tempDir, "login-")),
           },
-          { cwd, htmlTemplate, entryTemplate, debug },
+          { cwd, htmlTemplate, entryTemplate, debug, messageKeys, prerenderHtml: options.prerenderHtml },
         );
       } else {
         console.warn(`[vuecloakify] Login source directory not found: ${loginSource}`);
@@ -183,10 +196,10 @@ export async function buildKeycloakTheme(options: BuildKeycloakThemeOptions = {}
           .sort();
         warnUnknownTemplates(names, "email");
       }
-      await buildEmail(emailSource, path.resolve(outDir, "email/html"));
+      await buildEmail(emailSource, path.resolve(outDir, "email/html"), options.renderEmail);
     }
 
-    if (publicSource) copyDir(publicSource, outDir);
+    for (const source of publicSources) copyDir(source, outDir);
 
     console.log(`[vuecloakify] Theme built at ${outDir}`);
   } finally {

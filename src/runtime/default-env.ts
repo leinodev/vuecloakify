@@ -6,12 +6,12 @@ import { isFtlFieldConfig } from "./guards.js";
  * populated `window.ENVIRONMENT`, such as during local development or as a
  * fallback. Uses `debug ?? default`. This is a dependency-free pure function.
  */
-export function buildDefaultEnvironment<T extends EnvironmentConfig>(config: T): EnvironmentType<T> {
+export function buildDefaultEnvironment<T extends EnvironmentConfig>(config: T, useDebug = true): EnvironmentType<T> {
   function build(obj: EnvironmentConfig): Record<string, unknown> {
     const entries = Object.entries(obj).map(([key, value]) => {
       let resolved: unknown;
       if (isFtlFieldConfig(value)) {
-        const fallback = value.debug !== undefined ? value.debug : value.default;
+        const fallback = useDebug && value.debug !== undefined ? value.debug : value.default;
         switch (value.type) {
           case "string":
             resolved = fallback ?? "";

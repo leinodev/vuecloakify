@@ -33,6 +33,20 @@ test("defineConfig preserves the inferred options object", () => {
   assert.equal(defineConfig(options), options);
 });
 
+test("validates every brand directory and message key before cleaning output", async (context) => {
+  const cwd = temporaryProject();
+  context.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const options = { cwd, loginDir: null, emailDir: null };
+  for (const dir of ["public", "brand"]) {
+    fs.mkdirSync(path.resolve(cwd, dir));
+    fs.writeFileSync(path.resolve(cwd, dir, "logo.txt"), dir);
+  }
+  await buildKeycloakTheme({ ...options, publicDir: ["public", "brand"] });
+  await assert.rejects(buildKeycloakTheme({ ...options, publicDir: ["public", "dist"] }), /overlap publicDir/);
+  await assert.rejects(buildKeycloakTheme({ ...options, messageKeys: ["</script>"] }), /Invalid message key/);
+  assert.equal(fs.readFileSync(path.resolve(cwd, "dist/logo.txt"), "utf8"), "brand");
+});
+
 test("refuses loginDir paths that escape themeSource into outDir", async (context) => {
   const cwd = temporaryProject();
   context.after(() => fs.rmSync(cwd, { recursive: true, force: true }));

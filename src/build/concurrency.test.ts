@@ -52,7 +52,7 @@ export default defineConfig({
     cwd,
     "src/theme/login/login.vue",
     `<script setup lang="ts">
-import { ftlString, useEnvironment } from "@leinodev/vuecloakify";
+import { ftlString, useEnvironment, msg } from "@leinodev/vuecloakify";
 const barrier = (globalThis as any)[Symbol.for("vuecloakify.concurrent-build-test")];
 await barrier.wait();
 const environment = useEnvironment({
@@ -60,7 +60,7 @@ const environment = useEnvironment({
 });
 </script>
 
-<template><h1>{{ environment.greeting }}</h1></template>
+<template><h1>{{ environment.greeting }}{{ msg("hello", "World") }}</h1></template>
 `,
   );
   return cwd;
@@ -107,6 +107,7 @@ test("isolates debug state across concurrent programmatic builds", { timeout: 12
     buildKeycloakTheme({
       cwd: debugProject,
       debug: true,
+      prerenderHtml: true,
       emailDir: null,
       publicDir: null,
       outDir: "dist",
@@ -115,6 +116,16 @@ test("isolates debug state across concurrent programmatic builds", { timeout: 12
     buildKeycloakTheme({
       cwd: productionProject,
       debug: false,
+      prerenderHtml: true,
+      messageKeys: ["extra", "hello"],
+      entryTemplate: `import { createApp } from "vue";
+        import { msg } from "@leinodev/vuecloakify";
+        import Page from "PAGE_COMPONENT_IMPORT";
+        export const app = createApp(Page);
+        export const renderHead = async () => ({
+          htmlAttrs: 'lang="en"', bodyAttrs: 'class="test"',
+          headTags: "<title>" + msg("title") + "</title>"
+        });`,
       emailDir: null,
       publicDir: null,
       outDir: "dist",
@@ -128,4 +139,14 @@ test("isolates debug state across concurrent programmatic builds", { timeout: 12
   assert.equal(fs.readFileSync(path.resolve(productionProject, ".runtime-externalized"), "utf8"), "yes");
   assert.doesNotMatch(debugPage, /<#noautoesc>|\$\{realm\.displayName/);
   assert.match(productionPage, /<#noautoesc>window\.ENVIRONMENT/);
+  assert.ok(debugPage.includes("<h1>PreviewWorld</h1>"));
+  assert.doesNotMatch(debugPage, /KC_MESSAGES|@@/);
+  assert.ok(productionPage.includes('<h1>${msg("hello")}</h1>'));
+  assert.ok(productionPage.includes('<title>${msg("title")}</title>'));
+  assert.ok(productionPage.includes('<html lang="en">'));
+  assert.ok(productionPage.includes('<body class="test">'));
+  assert.ok(productionPage.includes('<#noautoesc>window.KC_MESSAGES'));
+  assert.ok(productionPage.includes('"${msg("extra")?js_string}"'));
+  assert.equal(productionPage.split('"${msg("hello")?js_string}"').length, 2);
+  assert.doesNotMatch(productionPage, /Preview|@@/);
 });
